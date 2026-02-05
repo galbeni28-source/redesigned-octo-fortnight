@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Class-Screen-Beta</title>
+    
+    <link rel="apple-touch-icon" href="logo.png">
+    <link rel="icon" type="image/png" href="logo.png">
+    
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    
+    <style>
+        :root {
+            --primary-blue: #007aff;
+            --light-blue: #e1f5ff;
+            --white: #ffffff;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif; 
+            background: var(--light-blue); 
+            margin: 0; padding: 10px; 
+            display: flex; justify-content: center; 
+        }
+
+        /* Translator Style */
+        #google_translate_element {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+        }
+
+        .container { 
+            background: var(--white); 
+            padding: 25px; 
+            border-radius: 20px; 
+            width: 100%; 
+            max-width: 450px; 
+            box-shadow: 0 10px 30px rgba(0,122,255,0.1); 
+            text-align: center; 
+            margin-top: 40px;
+        }
+
+        .hidden { display: none; }
+
+        input, select { 
+            width: 100%; padding: 14px; margin: 10px 0; 
+            border: 2px solid var(--light-blue); 
+            border-radius: 12px; font-size: 16px; 
+            box-sizing: border-box; outline: none;
+        }
+
+        input:focus, select:focus { border-color: var(--primary-blue); }
+
+        .btn { 
+            background: var(--primary-blue); color: var(--white); 
+            border: none; padding: 15px; border-radius: 12px; 
+            width: 100%; font-weight: bold; cursor: pointer; 
+            transition: transform 0.2s, background 0.2s;
+        }
+
+        .btn:active { transform: scale(0.98); }
+
+        .row { 
+            display: flex; justify-content: space-between; align-items: center; 
+            padding: 12px; border-radius: 10px; margin-bottom: 8px; 
+            font-weight: bold; border: 1px solid rgba(0,0,0,0.05); cursor: pointer; 
+        }
+
+        /* Status Farben */
+        .active { background: #d1f7d1; color: #155724; border-left: 6px solid #28a745; } 
+        .working { background: #fff9db; color: #856404; border-left: 6px solid #ffc107; } 
+        .warning { background: #ffdada; color: #a30000; border-left: 6px solid #ff3b30; animation: shake 0.5s; } 
+
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(4px); } 75% { transform: translateX(-4px); } }
+
+        #counter { font-size: 14px; font-weight: bold; color: var(--primary-blue); margin-bottom: 15px; }
+        #qrcode { display: flex; justify-content: center; margin: 20px 0; }
+        
+        h1 { color: var(--primary-blue); margin: 0; font-size: 24px; }
+        p { color: #666; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <div id="google_translate_element"></div>
+
+    <div class="container">
+        <div id="loginSection">
+            <h1>🖥️ Class-Screen</h1>
+            <p>Beta Version 2.0 | High Focus Mode</p>
+            <button class="btn" onclick="createNewLobby()" style="margin-top:20px;">START LOBBY</button>
+        </div>
+
+        <div id="studentApp" class="hidden">
+            <h3>Surveillance Mode</h3>
+            <input type="text" id="studentName" placeholder="Enter Your Name">
+            <select id="appSelect" onchange="sendData('App Switch')">
+                <option value="Start">-- Select Current App --</option>
+                <optgroup label="School">
+                    <option value="Mebis">Mebis</option><option value="ByCS">ByCS / Cloud</option>
+                </optgroup>
+                <optgroup label="Productivity">
+                    <option value="Google Search">Google Search</option><option value="Google Docs">Google Docs</option><option value="OneNote">OneNote</option>
+                </optgroup>
+                <option value="Done">Task Finished! 😎</option>
+            </select>
+        </div>
+
+        <div id="teacherApp" class="hidden">
+            <div id="counter">0 students online</div>
+            <div id="studentList"></div>
+            <div id="qrcode"></div>
+            <button class="btn" style="background:#8e8e93; margin-top: 15px;" onclick="location.reload()">End Session</button>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // Google Translate Init
+        function googleTranslateElementInit() {
+            new google.translate.TranslateElement({
+                pageLanguage: 'en',
+                layout: google.translate.TranslateElement.InlineLayout.SIMPLE
+            }, 'google_translate_element');
+        }
+    </script>
+    <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+
+    <script>
+        let topic, students = {};
+        const urlParams = new URLSearchParams(window.location.search);
+        
+        if (urlParams.get('l')) {
+            topic = urlParams.get('l');
+            document.getElementById('loginSection').classList.add('hidden');
+            document.getElementById('studentApp').classList.remove('hidden');
+            setInterval(() => sendData('Heartbeat'), 15000);
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sendData('LEFT APP'); });
+        }
+
+        function createNewLobby() {
+            topic = "CSB-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+            document.getElementById('loginSection').classList.add('hidden');
+            document.getElementById('teacherApp').classList.remove('hidden');
+            new QRCode(document.getElementById("qrcode"), { text: window.location.origin + window.location.pathname + "?l=" + topic, width: 160, height: 160 });
+            const es = new EventSource(`https://ntfy.sh/${topic}/sse`);
+            es.onmessage = (e) => {
+                const d = JSON.parse(e.data); const m = JSON.parse(d.message);
+                students[m.n] = { a: m.a, t: Date.now(), i: m.i };
+                updateUI();
+            };
+        }
+
+        function sendData(i = 'Active') {
+            const n = document.getElementById('studentName').value.trim(), a = document.getElementById('appSelect').value;
+            if (topic && n && a !== "Start") fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: JSON.stringify({ n, a, i }) });
+        }
+
+        function resetOne(name) {
+            if(students[name]) { students[name].t = Date.now(); students[name].i = 'Active'; updateUI(); }
+        }
+
+        function updateUI() {
+            const list = document.getElementById('studentList');
+            const countDiv = document.getElementById('counter');
+            list.innerHTML = "";
+            const keys = Object.keys(students).sort();
+            countDiv.innerText = keys.length + " Student(s) connected";
+
+            keys.forEach(n => {
+                const s = students[n], diff = Date.now() - s.t;
+                let c = "active", txt = "Focused";
+                if (s.i === 'LEFT APP' || diff > 35000) { c = "warning"; txt = "App Switch detected!"; }
+                else if (diff > 15000) { c = "working"; txt = "Active in App..."; }
+                
+                const div = document.createElement('div');
+                div.className = "row " + c;
+                div.onclick = () => resetOne(n); 
+                div.innerHTML = `<span>${n}<br><small style='font-size:10px;'>${txt}</small></span><span>${s.a}</span>`;
+                list.appendChild(div);
+            });
+        }
+        setInterval(updateUI, 2000);
+    </script>
+</body>
+</html>
